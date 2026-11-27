@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { useInterview } from "../hooks/useInterview";
 import "../style/assessment.scss";
 
-// Default comprehensive MCQs and DSA fallback for backwards compatibility
+// ── Default Fallback Data for backwards compatibility ──
 const DEFAULT_MCQS = [
   {
     question: "In the JavaScript Event Loop, which queue takes highest priority immediately after the synchronous execution stack finishes?",
@@ -130,13 +131,18 @@ const DEFAULT_DSA = [
   {
     title: "Two Sum (Target Pair Indices)",
     difficulty: "Easy",
-    timeLimitMinutes: 10,
+    timeLimitMinutes: 15,
     problemStatement: "Given an array of integers `nums` and an integer `target`, return indices of the two numbers such that they add up to `target`.\n\nYou may assume that each input would have exactly one solution, and you may not use the same element twice.\n\nYou can return the answer in any order.",
     constraints: [
       "2 <= nums.length <= 10^4",
       "-10^9 <= nums[i] <= 10^9",
       "-10^9 <= target <= 10^9",
       "Only one valid answer exists."
+    ],
+    hints: [
+      "A brute-force O(N^2) checks every pair. Can we do better with a hash map?",
+      "As you iterate through the array, store each number's value and index in a hash map. For each number, check if (target - num) exists in your map in O(1) time.",
+      "Optimal Time Complexity: O(N), Space Complexity: O(N)."
     ],
     examples: [
       {
@@ -151,7 +157,7 @@ const DEFAULT_DSA = [
       }
     ],
     starterCode: {
-      javascript: `// Two Sum: Return [index1, index2]
+      javascript: `// Two Sum Solution
 function twoSum(nums, target) {
     const map = new Map();
     for (let i = 0; i < nums.length; i++) {
@@ -164,11 +170,11 @@ function twoSum(nums, target) {
     return [];
 }
 
-// Test Run
+// Sample Driver Run
 const nums = [2, 7, 11, 15];
 const target = 9;
 console.log(JSON.stringify(twoSum(nums, target)));`,
-      python: `# Two Sum: Return [index1, index2]
+      python: `# Two Sum Solution
 def twoSum(nums, target):
     seen = {}
     for i, num in enumerate(nums):
@@ -178,7 +184,7 @@ def twoSum(nums, target):
         seen[num] = i
     return []
 
-# Test Run
+# Sample Driver Run
 nums = [2, 7, 11, 15]
 target = 9
 print(twoSum(nums, target))`,
@@ -210,7 +216,7 @@ public class Main {
 
 std::vector<int> twoSum(const std::vector<int>& nums, int target) {
     std::unordered_map<int, int> map;
-    for (int i = 0; i < nums.size(); ++i) {
+    for (int i = 0; i < (int)nums.size(); ++i) {
         int complement = target - nums[i];
         if (map.find(complement) != map.end()) {
             return {map[complement], i};
@@ -269,6 +275,11 @@ int main() {
       "0 <= s.length <= 5 * 10^4",
       "`s` consists of English letters, digits, symbols and spaces."
     ],
+    hints: [
+      "Use the sliding window technique with two pointers (left and right).",
+      "Store the most recent index of each character in a hash map. Whenever a duplicate is encountered inside the current window, advance the left pointer past the duplicate's previous index.",
+      "Track the maximum length: `maxLen = max(maxLen, right - left + 1)`. Time Complexity: O(N), Space: O(min(m, n))."
+    ],
     examples: [
       {
         input: 's = "abcabcbb"',
@@ -300,7 +311,7 @@ function lengthOfLongestSubstring(s) {
     return maxLength;
 }
 
-// Test Run
+// Sample Driver Run
 console.log(lengthOfLongestSubstring("abcabcbb"));`,
       python: `# Longest Substring Without Repeating Characters
 def lengthOfLongestSubstring(s: str) -> int:
@@ -316,7 +327,7 @@ def lengthOfLongestSubstring(s: str) -> int:
 
     return max_len
 
-# Test Run
+# Sample Driver Run
 print(lengthOfLongestSubstring("abcabcbb"))`,
       java: `import java.util.*;
 
@@ -350,7 +361,7 @@ int lengthOfLongestSubstring(const std::string& s) {
     std::unordered_map<char, int> map;
     int maxLen = 0, left = 0;
 
-    for (int right = 0; right < s.length(); ++right) {
+    for (int right = 0; right < (int)s.length(); ++right) {
         char c = s[right];
         if (map.find(c) != map.end() && map[c] >= left) {
             left = map[c] + 1;
@@ -400,88 +411,160 @@ int main() {
 ];
 
 const LANGUAGES = [
-  { id: "javascript", label: "JavaScript (Node)", icon: "🟡" },
-  { id: "python", label: "Python 3", icon: "🐍" },
-  { id: "java", label: "Java 23", icon: "☕" },
-  { id: "cpp", label: "C++ (g++)", icon: "⚡" },
-  { id: "c", label: "C (gcc)", icon: "⚙️" }
+  { id: "javascript", label: "JavaScript", version: "Node v26", icon: "🟡" },
+  { id: "python", label: "Python 3", version: "v3.11", icon: "🐍" },
+  { id: "cpp", label: "C++", version: "g++ 17", icon: "⚡" },
+  { id: "java", label: "Java", version: "OpenJDK 21", icon: "☕" },
+  { id: "c", label: "C", version: "GCC 11", icon: "⚙️" }
 ];
 
-export const AssessmentRound = ({ assessmentData }) => {
+const EDITOR_THEMES = [
+  { id: "vscode-dark", label: "VS Code Dark+" },
+  { id: "one-dark", label: "One Dark Pro" },
+  { id: "monokai", label: "Monokai" },
+  { id: "cyberpunk", label: "Cyberpunk" }
+];
+
+export const AssessmentRound = ({ assessmentData, reportId = "default" }) => {
   const { executeCodeSnippet } = useInterview();
 
-  // Mode Selection: "mcq" | "dsa"
-  const [activeSubTab, setActiveSubTab] = useState("mcq");
+  // Storage key for persistence
+  const storageKey = `oa_state_${reportId}`;
 
-  // ── MCQ State ──
+  // ── Load persisted state or defaults ──
+  const [persistedData, setPersistedData] = useState(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {
+      // ignore
+    }
+    return null;
+  });
+
+  // Active Main Round: "mcq" | "dsa"
+  const [activeRound, setActiveRound] = useState(persistedData?.dsaUnlocked ? "dsa" : "mcq");
+
+  // Lock status: Round 2 (DSA) is locked until Round 1 (MCQ) is submitted!
+  const [isDsaUnlocked, setIsDsaUnlocked] = useState(Boolean(persistedData?.dsaUnlocked));
+  const [showLockedWarning, setShowLockedWarning] = useState(false);
+
+  // ── Round 1: MCQ States ──
   const mcqs = (assessmentData?.mcqs && assessmentData.mcqs.length > 0)
     ? assessmentData.mcqs
     : DEFAULT_MCQS;
 
-  const [mcqState, setMcqState] = useState("idle"); // "idle" | "running" | "completed"
+  const [mcqState, setMcqState] = useState(persistedData?.mcqCompleted ? "completed" : "idle"); // "idle" | "running" | "completed"
   const [currentQIndex, setCurrentQIndex] = useState(0);
-  const [userAnswers, setUserAnswers] = useState(new Array(mcqs.length).fill(null));
-  const [qTimeLeft, setQTimeLeft] = useState(10); // 10 seconds per MCQ
-  const timerRef = useRef(null);
+  const [userAnswers, setUserAnswers] = useState(() => persistedData?.userAnswers || new Array(mcqs.length).fill(null));
+  const [markedForReview, setMarkedForReview] = useState(() => new Array(mcqs.length).fill(false));
+  const [showSubmitConfirmModal, setShowSubmitConfirmModal] = useState(false);
 
-  // ── DSA State ──
+  // Overall MCQ timer (10 minutes total for 10 questions)
+  const TOTAL_MCQ_TIME = 10 * 60; // 600s
+  const [mcqTimerSeconds, setMcqTimerSeconds] = useState(persistedData?.timeTaken ? TOTAL_MCQ_TIME - persistedData.timeTaken : TOTAL_MCQ_TIME);
+  const mcqTimerRef = useRef(null);
+
+  // ── Round 2: DSA States ──
   const dsaQuestions = (assessmentData?.dsaQuestions && assessmentData.dsaQuestions.length > 0)
     ? assessmentData.dsaQuestions
     : DEFAULT_DSA;
 
   const [selectedDsaIndex, setSelectedDsaIndex] = useState(0);
   const [selectedLang, setSelectedLang] = useState("javascript");
-  const [userCodes, setUserCodes] = useState({});
-  const [dsaTimerSeconds, setDsaTimerSeconds] = useState(dsaQuestions[0]?.timeLimitMinutes * 60 || 600);
+  const [editorTheme, setEditorTheme] = useState("vscode-dark");
+  const [fontSize, setFontSize] = useState(14);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Problem solved status tracking
+  const [problemSolvedStatus, setProblemSolvedStatus] = useState(() => persistedData?.problemSolved || {});
+  const [userCodes, setUserCodes] = useState(() => persistedData?.userCodes || {});
+  
+  // Left pane subtabs: "problem" | "hints" | "submissions"
+  const [activeLeftTab, setActiveLeftTab] = useState("problem");
+
+  // Mobile layout switch: "problem" | "editor" | "console"
+  const [mobileViewTab, setMobileViewTab] = useState("problem");
+
+  // Compiler Console States
+  const [activeConsoleTab, setActiveConsoleTab] = useState("testcases"); // "testcases" | "results" | "terminal"
+  const [activeTestCaseIndex, setActiveTestCaseIndex] = useState(0);
+  const [customInput, setCustomInput] = useState("");
+  const [useCustomInput, setUseCustomInput] = useState(false);
+  const [isRunningCode, setIsRunningCode] = useState(false);
+  const [isSubmittingCode, setIsSubmittingCode] = useState(false);
+  const [executionOutput, setExecutionOutput] = useState(null);
+  const [submissionHistory, setSubmissionHistory] = useState(() => persistedData?.submissionHistory || []);
+  const [lastSubmissionAccepted, setLastSubmissionAccepted] = useState(false);
+
+  // DSA Problem Timer
+  const activeProblem = dsaQuestions[selectedDsaIndex] || dsaQuestions[0];
+  const initialDsaSeconds = (activeProblem?.timeLimitMinutes || (selectedDsaIndex === 0 ? 15 : 30)) * 60;
+  const [dsaTimerSeconds, setDsaTimerSeconds] = useState(initialDsaSeconds);
   const [isDsaTimerRunning, setIsDsaTimerRunning] = useState(false);
   const dsaTimerRef = useRef(null);
 
-  // Compiler Runner State
-  const [isRunningCode, setIsRunningCode] = useState(false);
-  const [executionOutput, setExecutionOutput] = useState(null);
-  const [activeConsoleTab, setActiveConsoleTab] = useState("results"); // "results" | "terminal"
-  const [customInput, setCustomInput] = useState("");
-  const [useCustomInput, setUseCustomInput] = useState(false);
-  const [submissionSuccess, setSubmissionSuccess] = useState(false);
+  const editorTextareaRef = useRef(null);
+  const lineNumbersRef = useRef(null);
 
-  const activeProblem = dsaQuestions[selectedDsaIndex] || dsaQuestions[0];
+  // Sync current code
+  const currentCodeKey = `${selectedDsaIndex}_${selectedLang}`;
+  const currentCode = userCodes[currentCodeKey] ?? (activeProblem?.starterCode?.[selectedLang] || "// Write your solution here...\n");
 
-  // Initialize Code when problem or language changes
+  // ── Sync persistence ──
+  const saveStateToStorage = (updates) => {
+    try {
+      const existing = {
+        dsaUnlocked: isDsaUnlocked,
+        mcqCompleted: mcqState === "completed",
+        userAnswers,
+        problemSolved: problemSolvedStatus,
+        userCodes,
+        submissionHistory,
+        ...updates
+      };
+      localStorage.setItem(storageKey, JSON.stringify(existing));
+    } catch (e) {
+      // ignore quota errors
+    }
+  };
+
+  // Sync starter code
   useEffect(() => {
-    const key = `${selectedDsaIndex}_${selectedLang}`;
-    if (!userCodes[key]) {
+    if (userCodes[currentCodeKey] === undefined) {
       const defaultCode = activeProblem?.starterCode?.[selectedLang] || "// Write your code here...";
-      setUserCodes((prev) => ({ ...prev, [key]: defaultCode }));
+      setUserCodes((prev) => ({ ...prev, [currentCodeKey]: defaultCode }));
     }
   }, [selectedDsaIndex, selectedLang, activeProblem]);
 
-  // Handle problem change timer reset
+  // Reset DSA timer when problem changes
   useEffect(() => {
-    const minutes = activeProblem?.timeLimitMinutes || (selectedDsaIndex === 0 ? 10 : 30);
-    setDsaTimerSeconds(minutes * 60);
+    const mins = activeProblem?.timeLimitMinutes || (selectedDsaIndex === 0 ? 15 : 30);
+    setDsaTimerSeconds(mins * 60);
     setIsDsaTimerRunning(false);
     setExecutionOutput(null);
-    setSubmissionSuccess(false);
+    setLastSubmissionAccepted(false);
   }, [selectedDsaIndex, activeProblem]);
 
-  // ── MCQ Timer Logic (10s per question) ──
+  // ── MCQ Overall Timer (10m countdown) ──
   useEffect(() => {
     if (mcqState !== "running") return;
 
-    timerRef.current = setInterval(() => {
-      setQTimeLeft((prev) => {
+    mcqTimerRef.current = setInterval(() => {
+      setMcqTimerSeconds((prev) => {
         if (prev <= 1) {
-          handleNextQuestion(true);
-          return 10;
+          clearInterval(mcqTimerRef.current);
+          handleFinalSubmitMcq();
+          return 0;
         }
         return prev - 1;
       });
     }, 1000);
 
-    return () => clearInterval(timerRef.current);
-  }, [mcqState, currentQIndex]);
+    return () => clearInterval(mcqTimerRef.current);
+  }, [mcqState]);
 
-  // ── DSA Timer Logic ──
+  // ── DSA Problem Timer ──
   useEffect(() => {
     if (!isDsaTimerRunning) return;
 
@@ -490,7 +573,6 @@ export const AssessmentRound = ({ assessmentData }) => {
         if (prev <= 1) {
           clearInterval(dsaTimerRef.current);
           setIsDsaTimerRunning(false);
-          alert("⏱️ Time limit reached for this problem!");
           return 0;
         }
         return prev - 1;
@@ -500,30 +582,257 @@ export const AssessmentRound = ({ assessmentData }) => {
     return () => clearInterval(dsaTimerRef.current);
   }, [isDsaTimerRunning]);
 
-  const handleStartMcq = () => {
-    setUserAnswers(new Array(mcqs.length).fill(null));
-    setCurrentQIndex(0);
-    setQTimeLeft(10);
-    setMcqState("running");
-  };
+  // ── Keyboard ESC to exit fullscreen ──
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape" && isFullscreen) {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isFullscreen]);
 
-  const handleSelectOption = (optionIndex) => {
-    const nextAnswers = [...userAnswers];
-    nextAnswers[currentQIndex] = optionIndex;
-    setUserAnswers(nextAnswers);
-  };
-
-  const handleNextQuestion = (forcedByTimeout = false) => {
-    if (currentQIndex < mcqs.length - 1) {
-      setCurrentQIndex((idx) => idx + 1);
-      setQTimeLeft(10);
-    } else {
-      clearInterval(timerRef.current);
-      setMcqState("completed");
+  // ── Synchronize Editor Line Numbers Scrolling ──
+  const handleEditorScroll = () => {
+    if (editorTextareaRef.current && lineNumbersRef.current) {
+      lineNumbersRef.current.scrollTop = editorTextareaRef.current.scrollTop;
     }
   };
 
-  // Calculate MCQ Score
+  // ── Handle Code Changes & Tab Indentation ──
+  const handleCodeChange = (newCode) => {
+    setUserCodes((prev) => {
+      const updated = { ...prev, [currentCodeKey]: newCode };
+      saveStateToStorage({ userCodes: updated });
+      return updated;
+    });
+  };
+
+  // ── Smart Auto-Indentation, Brackets & Shortcuts ──
+  const handleEditorKeyDown = (e) => {
+    const textarea = editorTextareaRef.current;
+    if (!textarea) return;
+
+    const value = currentCode;
+    const selStart = textarea.selectionStart;
+    const selEnd = textarea.selectionEnd;
+
+    // 1. Tab key: Indent 4 spaces (or unindent on Shift+Tab)
+    if (e.key === "Tab") {
+      e.preventDefault();
+      if (e.shiftKey) {
+        const lineStart = value.lastIndexOf("\n", selStart - 1) + 1;
+        const linePrefix = value.substring(lineStart, selStart);
+        const matchSpaces = linePrefix.match(/^ {1,4}/);
+        if (matchSpaces) {
+          const count = matchSpaces[0].length;
+          const updated = value.substring(0, lineStart) + value.substring(lineStart + count);
+          handleCodeChange(updated);
+          setTimeout(() => {
+            textarea.selectionStart = textarea.selectionEnd = Math.max(lineStart, selStart - count);
+          }, 0);
+        }
+      } else {
+        const spaces = "    ";
+        const updatedCode = value.substring(0, selStart) + spaces + value.substring(selEnd);
+        handleCodeChange(updatedCode);
+        setTimeout(() => {
+          textarea.selectionStart = textarea.selectionEnd = selStart + spaces.length;
+        }, 0);
+      }
+      return;
+    }
+
+    // 2. Enter key: Smart Auto-Indentation & Open Bracket Matching
+    if (e.key === "Enter") {
+      e.preventDefault();
+
+      const lineStart = value.lastIndexOf("\n", selStart - 1) + 1;
+      const currentLine = value.substring(lineStart, selStart);
+
+      // Match current leading whitespace
+      const matchIndent = currentLine.match(/^[ \t]*/);
+      const currentIndent = matchIndent ? matchIndent[0] : "";
+
+      // Check if current line opens a block: ends with '{', '[', '(', ':'
+      const trimmedBefore = currentLine.trimEnd();
+      const opensBlock = /[{[(:]$/.test(trimmedBefore);
+      const extraIndent = opensBlock ? "    " : "";
+
+      // Check if next char right after cursor is closing bracket
+      const nextChar = value.charAt(selStart);
+      const hasClosing = nextChar === "}" || nextChar === "]" || nextChar === ")";
+
+      if (opensBlock && hasClosing) {
+        const insertText = "\n" + currentIndent + extraIndent + "\n" + currentIndent;
+        const updated = value.substring(0, selStart) + insertText + value.substring(selEnd);
+        handleCodeChange(updated);
+        setTimeout(() => {
+          const newPos = selStart + 1 + currentIndent.length + extraIndent.length;
+          textarea.selectionStart = textarea.selectionEnd = newPos;
+        }, 0);
+      } else {
+        const insertText = "\n" + currentIndent + extraIndent;
+        const updated = value.substring(0, selStart) + insertText + value.substring(selEnd);
+        handleCodeChange(updated);
+        setTimeout(() => {
+          const newPos = selStart + insertText.length;
+          textarea.selectionStart = textarea.selectionEnd = newPos;
+        }, 0);
+      }
+      return;
+    }
+
+    // 3. Auto-Closing Pairs: { } ( ) [ ] " " ' ' ` `
+    const bracketPairs = {
+      "{": "}",
+      "(": ")",
+      "[": "]",
+      '"': '"',
+      "'": "'",
+      "`": "`"
+    };
+
+    if (bracketPairs[e.key] && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (['"', "'", "`", "}", ")", "]"].includes(e.key) && value.charAt(selStart) === e.key) {
+        e.preventDefault();
+        textarea.selectionStart = textarea.selectionEnd = selStart + 1;
+        return;
+      }
+
+      e.preventDefault();
+      const closeChar = bracketPairs[e.key];
+      const selected = value.substring(selStart, selEnd);
+      const updated = value.substring(0, selStart) + e.key + selected + closeChar + value.substring(selEnd);
+      handleCodeChange(updated);
+      setTimeout(() => {
+        textarea.selectionStart = textarea.selectionEnd = selStart + 1;
+      }, 0);
+      return;
+    }
+
+    // 4. Overtype Closing Characters: }, ), ]
+    if (["}", ")", "]"].includes(e.key) && value.charAt(selStart) === e.key) {
+      e.preventDefault();
+      textarea.selectionStart = textarea.selectionEnd = selStart + 1;
+      return;
+    }
+
+    // 5. Smart Backspace: Delete pair or 4 spaces
+    if (e.key === "Backspace" && selStart === selEnd && selStart > 0) {
+      const prevChar = value.charAt(selStart - 1);
+      const nextChar = value.charAt(selStart);
+
+      if (
+        (prevChar === "{" && nextChar === "}") ||
+        (prevChar === "(" && nextChar === ")") ||
+        (prevChar === "[" && nextChar === "]") ||
+        (prevChar === '"' && nextChar === '"') ||
+        (prevChar === "'" && nextChar === "'") ||
+        (prevChar === "`" && nextChar === "`")
+      ) {
+        e.preventDefault();
+        const updated = value.substring(0, selStart - 1) + value.substring(selStart + 1);
+        handleCodeChange(updated);
+        setTimeout(() => {
+          textarea.selectionStart = textarea.selectionEnd = selStart - 1;
+        }, 0);
+        return;
+      }
+
+      if (selStart >= 4) {
+        const lineStart = value.lastIndexOf("\n", selStart - 1) + 1;
+        const lineBeforeCursor = value.substring(lineStart, selStart);
+        if (/^ +$/.test(lineBeforeCursor) && lineBeforeCursor.length % 4 === 0) {
+          e.preventDefault();
+          const updated = value.substring(0, selStart - 4) + value.substring(selStart);
+          handleCodeChange(updated);
+          setTimeout(() => {
+            textarea.selectionStart = textarea.selectionEnd = selStart - 4;
+          }, 0);
+          return;
+        }
+      }
+    }
+
+    // 6. Ctrl+Enter or Cmd+Enter: Run Code shortcut
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      handleRunCode(false);
+    }
+  };
+
+  // ── Explicit 1-Click Paste for Mobile & Desktop ──
+  const handlePasteCode = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        const textarea = editorTextareaRef.current;
+        if (textarea) {
+          const start = textarea.selectionStart;
+          const end = textarea.selectionEnd;
+          const updated = currentCode.substring(0, start) + text + currentCode.substring(end);
+          handleCodeChange(updated);
+          setTimeout(() => {
+            textarea.selectionStart = textarea.selectionEnd = start + text.length;
+            textarea.focus();
+          }, 0);
+        } else {
+          handleCodeChange(text);
+        }
+      }
+    } catch (err) {
+      const fallback = window.prompt("Paste your code here:");
+      if (fallback !== null) {
+        handleCodeChange(fallback);
+      }
+    }
+  };
+
+  // ── MCQ Action Handlers ──
+  const handleStartMcq = () => {
+    setUserAnswers(new Array(mcqs.length).fill(null));
+    setMarkedForReview(new Array(mcqs.length).fill(false));
+    setCurrentQIndex(0);
+    setMcqTimerSeconds(TOTAL_MCQ_TIME);
+    setMcqState("running");
+  };
+
+  const handleSelectOption = (optIdx) => {
+    const updated = [...userAnswers];
+    updated[currentQIndex] = optIdx;
+    setUserAnswers(updated);
+  };
+
+  const handleClearAnswer = () => {
+    const updated = [...userAnswers];
+    updated[currentQIndex] = null;
+    setUserAnswers(updated);
+  };
+
+  const handleToggleReview = () => {
+    const updated = [...markedForReview];
+    updated[currentQIndex] = !updated[currentQIndex];
+    setMarkedForReview(updated);
+  };
+
+  const handleFinalSubmitMcq = () => {
+    clearInterval(mcqTimerRef.current);
+    setShowSubmitConfirmModal(false);
+    setMcqState("completed");
+    setIsDsaUnlocked(true);
+
+    const score = calculateScore();
+    saveStateToStorage({
+      dsaUnlocked: true,
+      mcqCompleted: true,
+      userAnswers,
+      mcqScore: score,
+      timeTaken: TOTAL_MCQ_TIME - mcqTimerSeconds
+    });
+  };
+
   const calculateScore = () => {
     let correct = 0;
     mcqs.forEach((q, idx) => {
@@ -534,34 +843,65 @@ export const AssessmentRound = ({ assessmentData }) => {
     return correct;
   };
 
-  // Current code accessor
-  const currentCodeKey = `${selectedDsaIndex}_${selectedLang}`;
-  const currentCode = userCodes[currentCodeKey] || activeProblem?.starterCode?.[selectedLang] || "";
+  const scoreCount = calculateScore();
+  const answeredCount = userAnswers.filter((a) => a !== null).length;
+  const unansweredCount = mcqs.length - answeredCount;
+  const scorePercent = Math.round((scoreCount / mcqs.length) * 100);
 
-  const handleCodeChange = (newCode) => {
-    setUserCodes((prev) => ({ ...prev, [currentCodeKey]: newCode }));
+  // ── Round Switcher with Protection ──
+  const handleSwitchToDsa = () => {
+    if (!isDsaUnlocked) {
+      setShowLockedWarning(true);
+      setTimeout(() => setShowLockedWarning(false), 4000);
+      return;
+    }
+    setActiveRound("dsa");
   };
 
+  // ── Reset Boilerplate ──
   const handleResetBoilerplate = () => {
-    const defaultCode = activeProblem?.starterCode?.[selectedLang] || "";
-    setUserCodes((prev) => ({ ...prev, [currentCodeKey]: defaultCode }));
-    setExecutionOutput(null);
+    const confirmed = window.confirm("Reset editor to initial starter code?");
+    if (confirmed) {
+      const defaultCode = activeProblem?.starterCode?.[selectedLang] || "// Write your code here...";
+      handleCodeChange(defaultCode);
+      setExecutionOutput(null);
+      setLastSubmissionAccepted(false);
+    }
   };
 
-  // Format seconds to mm:ss
+  // ── Copy Code ──
+  const handleCopyCode = () => {
+    navigator.clipboard.writeText(currentCode);
+    alert("Code copied to clipboard!");
+  };
+
+  // ── Format Seconds to mm:ss ──
   const formatTime = (totalSeconds) => {
-    const mins = Math.floor(totalSeconds / 60);
-    const secs = totalSeconds % 60;
+    const mins = Math.floor(Math.max(0, totalSeconds) / 60);
+    const secs = Math.max(0, totalSeconds) % 60;
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
 
-  // Run Code via backend execution engine
+  // ── Run / Submit Code Execution ──
   const handleRunCode = async (isSubmit = false) => {
-    try {
-      setIsRunningCode(true);
-      setSubmissionSuccess(false);
+    if (isRunningCode || isSubmittingCode) return;
 
-      let payload = {
+    try {
+      if (isSubmit) {
+        setIsSubmittingCode(true);
+      } else {
+        setIsRunningCode(true);
+      }
+
+      setLastSubmissionAccepted(false);
+      setActiveConsoleTab("results");
+
+      // Auto switch mobile view to console so the user sees results
+      if (window.innerWidth <= 900) {
+        setMobileViewTab("console");
+      }
+
+      const payload = {
         language: selectedLang,
         code: currentCode
       };
@@ -569,225 +909,476 @@ export const AssessmentRound = ({ assessmentData }) => {
       if (useCustomInput && !isSubmit) {
         payload.input = customInput;
       } else {
-        payload.testCases = activeProblem.testCases || [];
+        payload.testCases = activeProblem?.testCases || [];
       }
 
       const res = await executeCodeSnippet(payload);
       setExecutionOutput(res);
 
-      if (isSubmit && res.allPassed) {
-        setSubmissionSuccess(true);
+      // Record submission
+      if (isSubmit) {
+        const passedAll = Boolean(res.allPassed);
+        setLastSubmissionAccepted(passedAll);
+
+        const newSubmission = {
+          problemIndex: selectedDsaIndex,
+          problemTitle: activeProblem?.title,
+          language: selectedLang,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+          passed: passedAll,
+          runtimeMs: res.totalTimeMs || res.executionTimeMs || 0,
+          passCount: res.results ? `${res.results.filter(r => r.passed).length}/${res.results.length}` : (passedAll ? "1/1" : "0/1")
+        };
+
+        const updatedHistory = [newSubmission, ...submissionHistory.slice(0, 9)];
+        setSubmissionHistory(updatedHistory);
+
+        if (passedAll) {
+          const updatedSolved = { ...problemSolvedStatus, [selectedDsaIndex]: true };
+          setProblemSolvedStatus(updatedSolved);
+          saveStateToStorage({ problemSolved: updatedSolved, submissionHistory: updatedHistory });
+        } else {
+          saveStateToStorage({ submissionHistory: updatedHistory });
+        }
       }
     } catch (err) {
-      console.error("Execution failed:", err);
+      console.error("Execution error:", err);
       setExecutionOutput({
         success: false,
-        stderr: err.response?.data?.message || err.message || "Failed to execute code."
+        stderr: err.response?.data?.message || err.message || "Execution runner encountered an error."
       });
     } finally {
       setIsRunningCode(false);
+      setIsSubmittingCode(false);
     }
   };
 
+  // Line numbers count
+  const lineCount = Math.max(1, (currentCode.match(/\n/g) || []).length + 1);
+
   return (
-    <div className="assessment-container">
-      {/* Top Header & Round Switcher */}
-      <div className="assessment-topbar">
-        <div className="topbar-title-wrap">
-          <span className="live-pulse-badge">
-            <span className="live-dot"></span> LIVE TEST SIMULATION
-          </span>
-          <h2>Job Assessment &amp; Technical Screening</h2>
-          <p>Real-world online assessment round simulating top engineering interview screening tests.</p>
+    <div className={`assessment-arena ${isFullscreen ? "is-fullscreen-arena" : ""}`}>
+      {/* ── Top Strategy Bar & Round Stepper ── */}
+      <header className="arena-topbar">
+        <div className="topbar-identity">
+          <div className="pulse-indicator">
+            <span className="pulse-circle"></span>
+            <span className="pulse-label">ASSESSMENT WORKSPACE</span>
+          </div>
+          <h2 className="arena-title">Technical Candidate Evaluation</h2>
+          <p className="arena-subtitle">Official screening test featuring 10 MCQs and 2 Live DSA Coding Problems</p>
         </div>
 
-        <div className="round-pills">
+        {/* Stepper Tabs */}
+        <div className="assessment-stepper">
+          {/* Step 1: MCQ */}
           <button
             type="button"
-            className={`round-pill ${activeSubTab === "mcq" ? "active" : ""}`}
-            onClick={() => setActiveSubTab("mcq")}
+            className={`step-pill ${activeRound === "mcq" ? "active" : ""} ${mcqState === "completed" ? "completed" : ""}`}
+            onClick={() => setActiveRound("mcq")}
           >
-            <span className="round-icon">⚡</span>
-            <div className="round-text">
-              <span className="round-name">Round 1: 10 MCQ Speed Test</span>
-              <span className="round-timing">10 Sec / Question</span>
+            <div className="step-num">
+              {mcqState === "completed" ? "✓" : "1"}
+            </div>
+            <div className="step-content">
+              <span className="step-label">Round 1: Technical MCQs</span>
+              <span className="step-status">
+                {mcqState === "completed" 
+                  ? `Completed (${scoreCount}/${mcqs.length})` 
+                  : mcqState === "running" 
+                  ? "Test in Progress..." 
+                  : "10 Questions • 10 Mins"}
+              </span>
             </div>
           </button>
 
+          {/* Stepper Arrow */}
+          <div className="stepper-connector">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </div>
+
+          {/* Step 2: DSA Live Coding */}
           <button
             type="button"
-            className={`round-pill ${activeSubTab === "dsa" ? "active" : ""}`}
-            onClick={() => setActiveSubTab("dsa")}
+            className={`step-pill ${activeRound === "dsa" ? "active" : ""} ${!isDsaUnlocked ? "locked" : ""}`}
+            onClick={handleSwitchToDsa}
+            title={!isDsaUnlocked ? "Complete Round 1 (MCQs) first to unlock Live DSA Coding" : "Open DSA Coding Arena"}
           >
-            <span className="round-icon">💻</span>
-            <div className="round-text">
-              <span className="round-name">Round 2: Live DSA Compiler</span>
-              <span className="round-timing">Easy (10m) &bull; Medium (30m)</span>
+            <div className="step-num">
+              {isDsaUnlocked ? (
+                Object.values(problemSolvedStatus).filter(Boolean).length === dsaQuestions.length ? "✓" : "2"
+              ) : (
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+              )}
+            </div>
+            <div className="step-content">
+              <div className="step-label-row">
+                <span className="step-label">Round 2: Live DSA Arena</span>
+                {!isDsaUnlocked && <span className="locked-pill">🔒 Locked</span>}
+              </div>
+              <span className="step-status">
+                {isDsaUnlocked 
+                  ? `Unlocked (${Object.values(problemSolvedStatus).filter(Boolean).length}/${dsaQuestions.length} Solved)`
+                  : "Submit Round 1 to Unlock"}
+              </span>
             </div>
           </button>
         </div>
-      </div>
+      </header>
+
+      {/* Locked Alert Toast */}
+      {showLockedWarning && (
+        <div className="locked-warning-banner">
+          <span className="lock-icon">🔒</span>
+          <div className="warning-text">
+            <strong>Round 2: Live DSA Coding is Currently Locked!</strong>
+            <p>Candidate must complete and submit Round 1: Technical MCQs before accessing the live coding questions.</p>
+          </div>
+          <button type="button" className="close-banner-btn" onClick={() => setShowLockedWarning(false)}>✕</button>
+        </div>
+      )}
 
       {/* ─────────────────────────────────────────────────────────────
-          ROUND 1: 10 MCQ SPEED TEST (10s PER QUESTION)
+          ROUND 1: TECHNICAL MCQ SCREENING (10 QUESTIONS)
           ───────────────────────────────────────────────────────────── */}
-      {activeSubTab === "mcq" && (
-        <div className="mcq-screen">
-          {/* State 1: Start Banner */}
+      {activeRound === "mcq" && (
+        <div className="mcq-arena-wrapper">
+          {/* 1. Pre-Test Instructions Screen */}
           {mcqState === "idle" && (
-            <div className="mcq-start-card">
-              <div className="hero-icon-wrap">
-                <span className="speed-icon">⚡</span>
+            <div className="mcq-intro-card">
+              <div className="intro-badge">
+                <span>⚡ ROUND 1 PRE-SCREENING</span>
               </div>
-              <h3>10-Question High-Velocity Technical Screening</h3>
-              <p className="start-description">
-                Simulates real-world company pre-screening rounds. You have exactly <strong>10 seconds per question</strong> to answer. Test your fundamentals, architecture, and language internals under pressure.
+              <h2 className="intro-title">Technical Competency & Architecture Screening</h2>
+              <p className="intro-desc">
+                This round simulates real-world company screening assessments (Google, Amazon, Microsoft).
+                Candidate answers <strong>10 high-impact multiple choice questions</strong> covering language internals,
+                database indexing, network protocols, and architectural fundamentals.
               </p>
 
-              <div className="mcq-rules-grid">
-                <div className="rule-box">
-                  <span className="rule-num">10</span>
-                  <span className="rule-label">Curated Questions</span>
-                </div>
-                <div className="rule-box">
-                  <span className="rule-num">10s</span>
-                  <span className="rule-label">Time Per Question</span>
-                </div>
-                <div className="rule-box">
-                  <span className="rule-num">4</span>
-                  <span className="rule-label">Options Per Q</span>
-                </div>
-                <div className="rule-box">
-                  <span className="rule-num">100%</span>
-                  <span className="rule-label">Detailed Analysis</span>
+              {/* Requirement Rule Notice */}
+              <div className="rule-notice-box">
+                <div className="notice-icon">🔒</div>
+                <div className="notice-content">
+                  <strong>Assessment Requirement:</strong>
+                  <p>Submitting this MCQ screening round unlocks <strong>Round 2: Live DSA Coding Arena (2 Problems)</strong>.</p>
                 </div>
               </div>
 
-              <button type="button" className="start-test-btn" onClick={handleStartMcq}>
-                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="5 3 19 12 5 21 5 3"/>
-                </svg>
-                Start 10 MCQ Test (10s / Q)
-              </button>
+              {/* Stats Highlights */}
+              <div className="intro-stats-grid">
+                <div className="stat-card">
+                  <span className="stat-value">{mcqs.length}</span>
+                  <span className="stat-label">Role-Specific Questions</span>
+                </div>
+                <div className="stat-card">
+                  <span className="stat-value">10:00</span>
+                  <span className="stat-label">Total Time Limit</span>
+                </div>
+                <div className="stat-card">
+                  <span className="stat-value">60%</span>
+                  <span className="stat-label">Target Benchmark</span>
+                </div>
+                <div className="stat-card">
+                  <span className="stat-value">Instant</span>
+                  <span className="stat-label">Answer Explanations</span>
+                </div>
+              </div>
+
+              <div className="intro-actions">
+                <button type="button" className="start-mcq-button" onClick={handleStartMcq}>
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="5 3 19 12 5 21 5 3"/>
+                  </svg>
+                  Start Round 1: MCQ Test (10 Min)
+                </button>
+              </div>
             </div>
           )}
 
-          {/* State 2: Active Test in Progress */}
+          {/* 2. Active MCQ Test in Progress */}
           {mcqState === "running" && (
-            <div className="mcq-active-card">
-              <div className="mcq-progress-bar-wrap">
-                <div 
-                  className={`mcq-timer-bar ${qTimeLeft <= 3 ? "urgent" : ""}`}
-                  style={{ width: `${(qTimeLeft / 10) * 100}%` }}
-                ></div>
-              </div>
-
-              <div className="mcq-card-head">
-                <div className="q-badge-group">
-                  <span className="q-category-tag">{mcqs[currentQIndex]?.category || "Technical Competency"}</span>
-                  <span className="q-counter">Question {currentQIndex + 1} of {mcqs.length}</span>
+            <div className="mcq-exam-card">
+              {/* Exam Top Bar */}
+              <div className="exam-header-bar">
+                <div className="exam-progress-info">
+                  <span className="category-tag">{mcqs[currentQIndex]?.category || "Technical Competency"}</span>
+                  <span className="question-count-text">
+                    Question <strong>{currentQIndex + 1}</strong> of <strong>{mcqs.length}</strong>
+                  </span>
                 </div>
 
-                <div className={`countdown-clock ${qTimeLeft <= 3 ? "urgent" : ""}`}>
-                  <span className="clock-icon">⏱️</span>
-                  <span className="clock-digits">{qTimeLeft}s left</span>
+                <div className={`exam-timer-pill ${mcqTimerSeconds <= 120 ? "urgent" : ""}`}>
+                  <span className="timer-icon">⏱️</span>
+                  <span className="timer-val">{formatTime(mcqTimerSeconds)} left</span>
                 </div>
-              </div>
 
-              <h3 className="mcq-question-text">{mcqs[currentQIndex]?.question}</h3>
-
-              <div className="mcq-options-list">
-                {mcqs[currentQIndex]?.options?.map((opt, optIdx) => {
-                  const isSelected = userAnswers[currentQIndex] === optIdx;
-                  const letter = String.fromCharCode(65 + optIdx);
-                  return (
-                    <button
-                      key={optIdx}
-                      type="button"
-                      className={`mcq-option-btn ${isSelected ? "selected" : ""}`}
-                      onClick={() => handleSelectOption(optIdx)}
-                    >
-                      <span className="opt-letter">{letter}</span>
-                      <span className="opt-text">{opt}</span>
-                      {isSelected && <span className="opt-check">✓</span>}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mcq-footer-actions">
-                <span className="auto-advance-hint">
-                  {qTimeLeft <= 3 ? "⚠️ Hurry! Auto-advancing soon..." : "⚡ Select an option to lock in your answer"}
-                </span>
                 <button
                   type="button"
-                  className="next-q-btn"
-                  onClick={() => handleNextQuestion(false)}
+                  className="finish-exam-btn"
+                  onClick={() => setShowSubmitConfirmModal(true)}
                 >
-                  {currentQIndex === mcqs.length - 1 ? "Submit Test →" : "Next Question →"}
+                  Submit Test ✓
                 </button>
+              </div>
+
+              {/* Question Navigation Palette (1 to 10) */}
+              <div className="palette-wrap">
+                <div className="palette-legend">
+                  <span className="legend-item"><span className="dot dot-answered"></span> Answered ({answeredCount})</span>
+                  <span className="legend-item"><span className="dot dot-unanswered"></span> Unanswered ({unansweredCount})</span>
+                  <span className="legend-item"><span className="dot dot-review"></span> Marked ({markedForReview.filter(Boolean).length})</span>
+                </div>
+                <div className="palette-grid">
+                  {mcqs.map((_, idx) => {
+                    const isAnswered = userAnswers[idx] !== null;
+                    const isCurrent = currentQIndex === idx;
+                    const isMarked = markedForReview[idx];
+
+                    let btnClass = "palette-btn";
+                    if (isCurrent) btnClass += " is-current";
+                    if (isMarked) btnClass += " is-marked";
+                    else if (isAnswered) btnClass += " is-answered";
+
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        className={btnClass}
+                        onClick={() => setCurrentQIndex(idx)}
+                        title={`Jump to Question ${idx + 1}`}
+                      >
+                        {idx + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Main Question Display */}
+              <div className="question-content-box">
+                <h3 className="question-title-text">{mcqs[currentQIndex]?.question}</h3>
+
+                <div className="options-grid">
+                  {mcqs[currentQIndex]?.options?.map((opt, optIdx) => {
+                    const isSelected = userAnswers[currentQIndex] === optIdx;
+                    const letter = String.fromCharCode(65 + optIdx);
+
+                    return (
+                      <button
+                        key={optIdx}
+                        type="button"
+                        className={`option-card ${isSelected ? "selected" : ""}`}
+                        onClick={() => handleSelectOption(optIdx)}
+                      >
+                        <div className="option-letter">{letter}</div>
+                        <div className="option-text">{opt}</div>
+                        <div className="option-radio">
+                          {isSelected && <span className="radio-inner"></span>}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Question Footer Actions */}
+              <div className="exam-footer-actions">
+                <div className="footer-left-actions">
+                  <button
+                    type="button"
+                    className={`action-btn-neutral ${markedForReview[currentQIndex] ? "active-flag" : ""}`}
+                    onClick={handleToggleReview}
+                  >
+                    🚩 {markedForReview[currentQIndex] ? "Flagged for Review" : "Mark for Review"}
+                  </button>
+
+                  {userAnswers[currentQIndex] !== null && (
+                    <button
+                      type="button"
+                      className="action-btn-clear"
+                      onClick={handleClearAnswer}
+                    >
+                      Clear Selection
+                    </button>
+                  )}
+                </div>
+
+                <div className="footer-nav-buttons">
+                  <button
+                    type="button"
+                    className="nav-btn prev-btn"
+                    disabled={currentQIndex === 0}
+                    onClick={() => setCurrentQIndex((prev) => Math.max(0, prev - 1))}
+                  >
+                    ← Previous
+                  </button>
+
+                  {currentQIndex < mcqs.length - 1 ? (
+                    <button
+                      type="button"
+                      className="nav-btn next-btn"
+                      onClick={() => setCurrentQIndex((prev) => Math.min(mcqs.length - 1, prev + 1))}
+                    >
+                      Next Question →
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="nav-btn submit-prompt-btn"
+                      onClick={() => setShowSubmitConfirmModal(true)}
+                    >
+                      Submit Assessment ✓
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}
 
-          {/* State 3: Result Analysis */}
-          {mcqState === "completed" && (
-            <div className="mcq-results-card">
-              <div className="results-header">
-                <div className="score-summary-box">
-                  <div className="score-circle">
-                    <span className="score-val">{calculateScore()}</span>
-                    <span className="score-max">/ {mcqs.length}</span>
+          {/* Confirmation Modal */}
+          {showSubmitConfirmModal && (
+            <div className="modal-backdrop">
+              <div className="confirm-modal-box">
+                <div className="modal-icon">📋</div>
+                <h3>Submit MCQ Assessment?</h3>
+                <p>Are you ready to submit your answers? Once submitted, Round 2 (DSA Coding) will be unlocked.</p>
+
+                <div className="summary-pills">
+                  <div className="summary-pill answered">
+                    <span className="pill-num">{answeredCount}</span>
+                    <span className="pill-title">Answered</span>
                   </div>
-                  <div className="score-texts">
-                    <h3>Performance Analysis</h3>
-                    <p className="score-percent">
-                      Score: {((calculateScore() / mcqs.length) * 100).toFixed(0)}% Match
-                    </p>
-                    <span className={`eval-pill ${calculateScore() >= 8 ? "high" : calculateScore() >= 5 ? "mid" : "low"}`}>
-                      {calculateScore() >= 8 ? "🌟 Strong Technical Hire" : calculateScore() >= 5 ? "👍 Competent Foundation" : "⚠️ Needs Technical Review"}
-                    </span>
+                  <div className="summary-pill unanswered">
+                    <span className="pill-num">{unansweredCount}</span>
+                    <span className="pill-title">Unanswered</span>
+                  </div>
+                  <div className="summary-pill marked">
+                    <span className="pill-num">{markedForReview.filter(Boolean).length}</span>
+                    <span className="pill-title">Flagged</span>
                   </div>
                 </div>
 
-                <button type="button" className="retake-btn" onClick={handleStartMcq}>
-                  🔄 Retake Assessment
-                </button>
+                <div className="modal-buttons">
+                  <button
+                    type="button"
+                    className="modal-cancel-btn"
+                    onClick={() => setShowSubmitConfirmModal(false)}
+                  >
+                    Continue Test
+                  </button>
+                  <button
+                    type="button"
+                    className="modal-submit-btn"
+                    onClick={handleFinalSubmitMcq}
+                  >
+                    Confirm &amp; Unlock Round 2
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3. Completed State & Performance Breakdown */}
+          {mcqState === "completed" && (
+            <div className="mcq-completed-view">
+              {/* Celebratory Unlock Banner */}
+              <div className="unlock-hero-banner">
+                <div className="unlock-badge-pill">
+                  <span className="sparkle">🎉</span> ROUND 1 COMPLETE &bull; ROUND 2 UNLOCKED
+                </div>
+                <h2>Congratulations! DSA Coding Arena is Now Available</h2>
+                <p>You have successfully submitted your MCQ assessment. You can now launch the Live DSA Compiler or practice in our dedicated full-screen LeetCode IDE.</p>
+
+                <div className="banner-buttons-row">
+                  <button
+                    type="button"
+                    className="launch-dsa-btn"
+                    onClick={handleSwitchToDsa}
+                  >
+                    <span>💻</span> Launch Coding Arena Here
+                  </button>
+
+                  <Link
+                    to={`/interview/${reportId}/coding`}
+                    className="launch-standalone-btn"
+                  >
+                    <span>🚀</span> Open Full-Screen Coding IDE →
+                  </Link>
+                </div>
+              </div>
+
+              {/* Score Analytics Card */}
+              <div className="score-analytics-grid">
+                <div className="score-main-card">
+                  <div className="score-ring-wrap">
+                    <div className="ring-number">{scoreCount}</div>
+                    <div className="ring-total">/ {mcqs.length}</div>
+                  </div>
+                  <div className="score-info">
+                    <div className="match-percent">{scorePercent}% Accuracy</div>
+                    <p className="evaluation-verdict">
+                      {scorePercent >= 80 
+                        ? "🌟 Outstanding Technical Mastery - Direct strong hire recommendation."
+                        : scorePercent >= 60 
+                        ? "👍 Solid Technical Competence - Meets screening threshold."
+                        : "⚠️ Needs Review - Review detailed answers below to reinforce fundamentals."}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="retake-actions-box">
+                  <div className="retake-title">Want to improve your score?</div>
+                  <p>You can retake this round with fresh answers anytime while keeping Round 2 unlocked.</p>
+                  <button type="button" className="retake-btn" onClick={handleStartMcq}>
+                    🔄 Retake MCQ Assessment
+                  </button>
+                </div>
               </div>
 
               {/* Detailed Question Review */}
-              <div className="review-section">
-                <h4>Detailed Question &amp; Answer Breakdown</h4>
-                <div className="review-list">
+              <div className="detailed-breakdown-card">
+                <div className="breakdown-header">
+                  <h3>Question-by-Question Analysis &amp; Answer Strategy</h3>
+                  <span className="badge-pill">{mcqs.length} Questions Reviewed</span>
+                </div>
+
+                <div className="questions-review-list">
                   {mcqs.map((q, idx) => {
-                    const selected = userAnswers[idx];
-                    const isCorrect = selected === q.correctIndex;
-                    const didTimeout = selected === null;
+                    const userChoice = userAnswers[idx];
+                    const isCorrect = userChoice === q.correctIndex;
+                    const didNotAnswer = userChoice === null;
 
                     return (
-                      <div key={idx} className={`review-item ${isCorrect ? "correct" : "incorrect"}`}>
-                        <div className="review-item-header">
-                          <span className="q-index-pill">Q{idx + 1}</span>
-                          <span className="review-category">{q.category}</span>
-                          <span className={`status-tag ${isCorrect ? "correct" : "wrong"}`}>
-                            {isCorrect ? "✓ Correct" : didTimeout ? "⏱️ Timed Out" : "✕ Incorrect"}
+                      <div key={idx} className={`review-card ${isCorrect ? "correct" : "incorrect"}`}>
+                        <div className="review-card-head">
+                          <span className="q-badge">Question {idx + 1}</span>
+                          <span className="category-badge">{q.category}</span>
+                          <span className={`status-pill ${isCorrect ? "correct" : "wrong"}`}>
+                            {isCorrect ? "✓ Correct" : didNotAnswer ? "⏱️ Unanswered" : "✕ Incorrect"}
                           </span>
                         </div>
 
-                        <p className="review-question">{q.question}</p>
+                        <p className="review-question-text">{q.question}</p>
 
-                        <div className="review-options">
+                        <div className="review-options-grid">
                           {q.options?.map((opt, optIdx) => {
-                            const isUserChoice = selected === optIdx;
-                            const isTargetAnswer = q.correctIndex === optIdx;
-                            let styleClass = "";
-                            if (isTargetAnswer) styleClass = "is-correct";
-                            else if (isUserChoice && !isCorrect) styleClass = "is-wrong";
+                            const isCandidateChoice = userChoice === optIdx;
+                            const isTheRightAnswer = q.correctIndex === optIdx;
+
+                            let optClass = "review-opt-box";
+                            if (isTheRightAnswer) optClass += " correct-answer";
+                            else if (isCandidateChoice && !isCorrect) optClass += " wrong-choice";
 
                             return (
-                              <div key={optIdx} className={`review-opt ${styleClass}`}>
-                                <span className="opt-marker">
-                                  {isTargetAnswer ? "✓ Correct: " : isUserChoice ? "✕ Your Choice: " : "• "}
+                              <div key={optIdx} className={optClass}>
+                                <span className="opt-prefix">
+                                  {isTheRightAnswer ? "✓ Correct: " : isCandidateChoice ? "✕ Your Choice: " : "• "}
                                 </span>
                                 <span>{opt}</span>
                               </div>
@@ -795,8 +1386,9 @@ export const AssessmentRound = ({ assessmentData }) => {
                           })}
                         </div>
 
-                        <div className="review-explanation">
-                          <strong>💡 Why this is correct:</strong> {q.explanation}
+                        <div className="review-explanation-callout">
+                          <strong>💡 Why this answer is correct:</strong>
+                          <p>{q.explanation}</p>
                         </div>
                       </div>
                     );
@@ -809,287 +1401,612 @@ export const AssessmentRound = ({ assessmentData }) => {
       )}
 
       {/* ─────────────────────────────────────────────────────────────
-          ROUND 2: LIVE DSA COMPILER (C / C++ / JAVA / PYTHON / JS)
+          ROUND 2: LIVE DSA CODING ARENA (2 DSA QUESTIONS + IDE)
           ───────────────────────────────────────────────────────────── */}
-      {activeSubTab === "dsa" && (
-        <div className="dsa-screen">
-          {/* Problem Selector & Timer Bar */}
-          <div className="dsa-controls-bar">
-            <div className="problem-pills">
-              {dsaQuestions.map((prob, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  className={`prob-tab ${selectedDsaIndex === idx ? "active" : ""}`}
-                  onClick={() => setSelectedDsaIndex(idx)}
-                >
-                  <span className={`diff-dot ${prob.difficulty?.toLowerCase()}`}></span>
-                  <span className="prob-tab-title">{prob.title || `Problem ${idx + 1}`}</span>
-                  <span className={`diff-badge ${prob.difficulty?.toLowerCase()}`}>
-                    {prob.difficulty} ({prob.timeLimitMinutes || (idx === 0 ? 10 : 30)}m)
-                  </span>
-                </button>
-              ))}
+      {activeRound === "dsa" && (
+        <div className="dsa-arena-wrapper">
+          {/* Top Problem Switcher Bar & Timer */}
+          <div className="dsa-topbar-controls">
+            <div className="problem-tabs-group">
+              {dsaQuestions.map((prob, idx) => {
+                const isSolved = problemSolvedStatus[idx];
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    className={`dsa-prob-tab ${selectedDsaIndex === idx ? "active" : ""}`}
+                    onClick={() => setSelectedDsaIndex(idx)}
+                  >
+                    <span className={`status-dot ${isSolved ? "solved" : prob.difficulty?.toLowerCase()}`}></span>
+                    <span className="prob-title">
+                      {idx + 1}. {prob.title || `Problem ${idx + 1}`}
+                    </span>
+                    <span className={`diff-pill ${prob.difficulty?.toLowerCase()}`}>
+                      {prob.difficulty}
+                    </span>
+                    {isSolved && <span className="solved-badge">✓ Solved</span>}
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Countdown Clock */}
-            <div className="dsa-timer-box">
-              <span className="timer-icon">⏳</span>
-              <span className={`timer-digits ${dsaTimerSeconds <= 120 ? "urgent" : ""}`}>
-                {formatTime(dsaTimerSeconds)}
-              </span>
+            {/* Problem Countdown Timer & Fullscreen Toggle */}
+            <div className="dsa-header-actions">
+              <div className="dsa-clock-pill">
+                <span className="clock-symbol">⏳</span>
+                <span className={`clock-digits ${dsaTimerSeconds <= 180 ? "urgent" : ""}`}>
+                  {formatTime(dsaTimerSeconds)}
+                </span>
+                <button
+                  type="button"
+                  className={`timer-ctrl-btn ${isDsaTimerRunning ? "active" : ""}`}
+                  onClick={() => setIsDsaTimerRunning(!isDsaTimerRunning)}
+                  title={isDsaTimerRunning ? "Pause Timer" : "Start Problem Timer"}
+                >
+                  {isDsaTimerRunning ? "⏸ Pause" : "▶ Start"}
+                </button>
+              </div>
+
+              <Link
+                to={`/interview/${reportId}/coding`}
+                className="standalone-page-btn"
+                title="Open Dedicated Full-Screen Coding IDE Page"
+              >
+                🚀 Full-Screen Coding Page
+              </Link>
+
               <button
                 type="button"
-                className={`timer-toggle-btn ${isDsaTimerRunning ? "running" : ""}`}
-                onClick={() => setIsDsaTimerRunning(!isDsaTimerRunning)}
+                className="fullscreen-toggle-btn"
+                onClick={() => setIsFullscreen(!isFullscreen)}
+                title={isFullscreen ? "Exit Fullscreen (ESC)" : "Expand into Fullscreen IDE"}
               >
-                {isDsaTimerRunning ? "⏸ Pause" : "▶ Start Timer"}
+                {isFullscreen ? "Exit Fullscreen ✕" : "⛶ Maximize"}
               </button>
             </div>
           </div>
 
-          {/* Main 2-Column Split: Problem Description vs Live Compiler */}
-          <div className="dsa-workspace-grid">
-            {/* Left: Problem Statement & Examples */}
-            <div className="problem-pane">
-              <div className="pane-header">
-                <h3>{activeProblem?.title}</h3>
-                <span className={`diff-tag ${activeProblem?.difficulty?.toLowerCase()}`}>
-                  {activeProblem?.difficulty} &bull; {activeProblem?.timeLimitMinutes} min limit
-                </span>
+          {/* Mobile Tab Switcher */}
+          <div className="mobile-view-tabs">
+            <button
+              type="button"
+              className={`mobile-tab-btn ${mobileViewTab === "problem" ? "active" : ""}`}
+              onClick={() => setMobileViewTab("problem")}
+            >
+              📄 Problem
+            </button>
+            <button
+              type="button"
+              className={`mobile-tab-btn ${mobileViewTab === "editor" ? "active" : ""}`}
+              onClick={() => setMobileViewTab("editor")}
+            >
+              💻 Editor
+            </button>
+            <button
+              type="button"
+              className={`mobile-tab-btn ${mobileViewTab === "console" ? "active" : ""}`}
+              onClick={() => setMobileViewTab("console")}
+            >
+              🧪 Console {executionOutput && "•"}
+            </button>
+          </div>
+
+          {/* Main 2-Column Split Layout */}
+          <div className={`dsa-ide-grid ${mobileViewTab ? `show-${mobileViewTab}` : ""}`}>
+            {/* ── Left Column: Problem Explorer ── */}
+            <section className="problem-explorer-pane">
+              {/* Explorer Tab Bar */}
+              <div className="explorer-tabs-bar">
+                <button
+                  type="button"
+                  className={`explorer-tab ${activeLeftTab === "problem" ? "active" : ""}`}
+                  onClick={() => setActiveLeftTab("problem")}
+                >
+                  📄 Description
+                </button>
+                <button
+                  type="button"
+                  className={`explorer-tab ${activeLeftTab === "hints" ? "active" : ""}`}
+                  onClick={() => setActiveLeftTab("hints")}
+                >
+                  💡 Hints &amp; Approach
+                </button>
+                <button
+                  type="button"
+                  className={`explorer-tab ${activeLeftTab === "submissions" ? "active" : ""}`}
+                  onClick={() => setActiveLeftTab("submissions")}
+                >
+                  🕒 Submissions ({submissionHistory.filter(s => s.problemIndex === selectedDsaIndex).length})
+                </button>
               </div>
 
-              <div className="problem-content-scroll">
-                <div className="problem-desc">
-                  <p>{activeProblem?.problemStatement}</p>
-                </div>
-
-                {/* Examples */}
-                <div className="examples-section">
-                  <h4>Example Test Cases</h4>
-                  {activeProblem?.examples?.map((ex, exIdx) => (
-                    <div key={exIdx} className="example-box">
-                      <div className="ex-title">Example {exIdx + 1}:</div>
-                      <div className="ex-line">
-                        <strong>Input:</strong> <code>{ex.input}</code>
-                      </div>
-                      <div className="ex-line">
-                        <strong>Output:</strong> <code>{ex.output}</code>
-                      </div>
-                      {ex.explanation && (
-                        <div className="ex-line ex-expl">
-                          <strong>Explanation:</strong> {ex.explanation}
-                        </div>
+              {/* Tab 1: Problem Description */}
+              {activeLeftTab === "problem" && (
+                <div className="problem-body-scroll">
+                  <div className="problem-hero">
+                    <h3 className="problem-title">{activeProblem?.title}</h3>
+                    <div className="problem-meta-badges">
+                      <span className={`diff-badge-main ${activeProblem?.difficulty?.toLowerCase()}`}>
+                        {activeProblem?.difficulty}
+                      </span>
+                      <span className="meta-time-pill">
+                        ⏱️ {activeProblem?.timeLimitMinutes || (selectedDsaIndex === 0 ? 15 : 30)} min recommended
+                      </span>
+                      {problemSolvedStatus[selectedDsaIndex] && (
+                        <span className="meta-accepted-pill">
+                          ✓ Accepted Solution
+                        </span>
                       )}
                     </div>
-                  ))}
-                </div>
-
-                {/* Constraints */}
-                {activeProblem?.constraints && activeProblem.constraints.length > 0 && (
-                  <div className="constraints-section">
-                    <h4>Constraints</h4>
-                    <ul>
-                      {activeProblem.constraints.map((c, cIdx) => (
-                        <li key={cIdx}><code>{c}</code></li>
-                      ))}
-                    </ul>
                   </div>
-                )}
-              </div>
-            </div>
 
-            {/* Right: Live Multi-Language Compiler & Output Console */}
-            <div className="compiler-pane">
-              {/* Language Selector Bar */}
-              <div className="lang-bar">
-                <div className="lang-list">
-                  {LANGUAGES.map((l) => (
-                    <button
-                      key={l.id}
-                      type="button"
-                      className={`lang-btn ${selectedLang === l.id ? "active" : ""}`}
-                      onClick={() => setSelectedLang(l.id)}
+                  {/* Problem Statement */}
+                  <div className="statement-prose">
+                    <p>{activeProblem?.problemStatement}</p>
+                  </div>
+
+                  {/* Examples Section */}
+                  <div className="examples-wrapper">
+                    <h4>Sample Test Cases</h4>
+                    {activeProblem?.examples?.map((ex, exIdx) => (
+                      <div key={exIdx} className="example-card">
+                        <div className="example-header">
+                          <span className="example-title">Example {exIdx + 1}</span>
+                          <button
+                            type="button"
+                            className="copy-sample-btn"
+                            onClick={() => {
+                              navigator.clipboard.writeText(ex.input);
+                              alert("Sample input copied to clipboard!");
+                            }}
+                          >
+                            📋 Copy Input
+                          </button>
+                        </div>
+                        <div className="example-row">
+                          <span className="ex-label">Input:</span>
+                          <code className="ex-val">{ex.input}</code>
+                        </div>
+                        <div className="example-row">
+                          <span className="ex-label">Output:</span>
+                          <code className="ex-val">{ex.output}</code>
+                        </div>
+                        {ex.explanation && (
+                          <div className="example-expl">
+                            <span className="ex-label">Explanation:</span>
+                            <span>{ex.explanation}</span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Constraints Section */}
+                  {activeProblem?.constraints && activeProblem.constraints.length > 0 && (
+                    <div className="constraints-wrapper">
+                      <h4>Constraints</h4>
+                      <ul>
+                        {activeProblem.constraints.map((c, cIdx) => (
+                          <li key={cIdx}><code>{c}</code></li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Tab 2: Hints & Strategy */}
+              {activeLeftTab === "hints" && (
+                <div className="problem-body-scroll hints-pane-content">
+                  <h4>Algorithmic Strategy &amp; Intuition</h4>
+                  {activeProblem?.hints && activeProblem.hints.length > 0 ? (
+                    <div className="hints-list">
+                      {activeProblem.hints.map((hint, hIdx) => (
+                        <div key={hIdx} className="hint-item">
+                          <div className="hint-header">Hint {hIdx + 1}</div>
+                          <p>{hint}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="hints-fallback">
+                      <p><strong>Complexity Guidelines:</strong></p>
+                      <ul>
+                        <li>Target Time Complexity: O(N) or O(N log N)</li>
+                        <li>Target Space Complexity: O(1) auxiliary or O(N) auxiliary</li>
+                        <li>Consider edge cases: Empty input, negative numbers, single element.</li>
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Tab 3: Submissions History */}
+              {activeLeftTab === "submissions" && (
+                <div className="problem-body-scroll submissions-pane-content">
+                  <h4>Submission History</h4>
+                  {submissionHistory.filter(s => s.problemIndex === selectedDsaIndex).length > 0 ? (
+                    <div className="submissions-table-wrap">
+                      <table className="submissions-table">
+                        <thead>
+                          <tr>
+                            <th>Status</th>
+                            <th>Lang</th>
+                            <th>Runtime</th>
+                            <th>Test Cases</th>
+                            <th>Time</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {submissionHistory
+                            .filter(s => s.problemIndex === selectedDsaIndex)
+                            .map((sub, sIdx) => (
+                              <tr key={sIdx}>
+                                <td>
+                                  <span className={`sub-status ${sub.passed ? "accepted" : "failed"}`}>
+                                    {sub.passed ? "✓ Accepted" : "✕ Wrong Answer"}
+                                  </span>
+                                </td>
+                                <td>{sub.language}</td>
+                                <td>{sub.runtimeMs} ms</td>
+                                <td>{sub.passCount}</td>
+                                <td>{sub.timestamp}</td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="empty-submissions">
+                      <p>No submissions recorded for this problem yet. Click <strong>"Submit Solution"</strong> to evaluate your code.</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* ── Right Column: Professional Code Editor & Console ── */}
+            <section className="compiler-pane">
+              {/* Editor Toolbar */}
+              <div className="editor-top-toolbar">
+                <div className="toolbar-left-group">
+                  {/* Language Selector */}
+                  <div className="lang-dropdown-wrap">
+                    <select
+                      className="lang-select"
+                      value={selectedLang}
+                      onChange={(e) => setSelectedLang(e.target.value)}
                     >
-                      <span>{l.icon}</span>
-                      <span>{l.label}</span>
+                      {LANGUAGES.map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {l.icon} {l.label} ({l.version})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Theme Selector */}
+                  <div className="theme-dropdown-wrap">
+                    <select
+                      className="theme-select"
+                      value={editorTheme}
+                      onChange={(e) => setEditorTheme(e.target.value)}
+                    >
+                      {EDITOR_THEMES.map((t) => (
+                        <option key={t.id} value={t.id}>{t.label}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Font Size Selector */}
+                  <div className="font-size-group">
+                    <button
+                      type="button"
+                      className="font-btn"
+                      onClick={() => setFontSize((s) => Math.max(12, s - 1))}
+                      title="Decrease Font"
+                    >
+                      A-
                     </button>
-                  ))}
+                    <span className="font-indicator">{fontSize}px</span>
+                    <button
+                      type="button"
+                      className="font-btn"
+                      onClick={() => setFontSize((s) => Math.min(20, s + 1))}
+                      title="Increase Font"
+                    >
+                      A+
+                    </button>
+                  </div>
                 </div>
 
-                <div className="editor-quick-actions">
+                <div className="toolbar-right-group">
                   <button
                     type="button"
-                    className="quick-btn"
+                    className="quick-action-btn"
+                    onClick={handlePasteCode}
+                    title="Paste code from clipboard"
+                  >
+                    📥 Paste
+                  </button>
+                  <button
+                    type="button"
+                    className="quick-action-btn"
                     onClick={handleResetBoilerplate}
-                    title="Reset to starter boilerplate"
+                    title="Reset to default starter template"
                   >
                     ↺ Reset
                   </button>
                   <button
                     type="button"
-                    className="quick-btn"
-                    onClick={() => {
-                      navigator.clipboard.writeText(currentCode);
-                      alert("Code copied to clipboard!");
-                    }}
-                    title="Copy code"
+                    className="quick-action-btn"
+                    onClick={handleCopyCode}
+                    title="Copy code to clipboard"
                   >
                     📋 Copy
                   </button>
                 </div>
               </div>
 
-              {/* Code Area */}
-              <div className="code-editor-wrap">
+              {/* Code Editor Container */}
+              <div className={`editor-workspace theme-${editorTheme}`} style={{ fontSize: `${fontSize}px` }}>
+                {/* Gutter with Line Numbers */}
+                <div className="editor-gutter" ref={lineNumbersRef}>
+                  {Array.from({ length: lineCount }, (_, i) => (
+                    <div key={i} className="line-num">{i + 1}</div>
+                  ))}
+                </div>
+
+                {/* Actual Editor Textarea */}
                 <textarea
-                  className="code-textarea"
+                  ref={editorTextareaRef}
+                  className="editor-textarea"
                   value={currentCode}
                   onChange={(e) => handleCodeChange(e.target.value)}
-                  placeholder={`Write your ${selectedLang} code here...`}
+                  onKeyDown={handleEditorKeyDown}
+                  onScroll={handleEditorScroll}
+                  placeholder={`// Write your ${selectedLang} code here...`}
                   spellCheck={false}
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  wrap="off"
                 />
               </div>
 
-              {/* Execution Actions Bar */}
-              <div className="compiler-actions-bar">
-                <div className="custom-input-toggle">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={useCustomInput}
-                      onChange={(e) => setUseCustomInput(e.target.checked)}
-                    />
-                    <span>Custom Input (stdin)</span>
-                  </label>
-                </div>
-
-                <div className="run-buttons-group">
-                  <button
-                    type="button"
-                    className="run-code-btn"
-                    onClick={() => handleRunCode(false)}
-                    disabled={isRunningCode}
-                  >
-                    {isRunningCode ? (
-                      <>
-                        <span className="btn-spinner"></span>
-                        Compiling &amp; Executing...
-                      </>
-                    ) : (
-                      <>
-                        <span>▶</span>
-                        Run Code
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="submit-code-btn"
-                    onClick={() => handleRunCode(true)}
-                    disabled={isRunningCode}
-                  >
-                    <span>✓</span>
-                    Submit Solution
-                  </button>
-                </div>
-              </div>
-
-              {/* Custom Input Box if toggled */}
-              {useCustomInput && (
-                <div className="custom-input-box">
-                  <label>Custom Input (stdin):</label>
-                  <textarea
-                    value={customInput}
-                    onChange={(e) => setCustomInput(e.target.value)}
-                    placeholder="Enter custom input arguments..."
-                    rows={2}
-                  />
-                </div>
-              )}
-
-              {/* Output & Test Runner Console */}
-              <div className="console-panel">
-                <div className="console-tabs">
-                  <button
-                    type="button"
-                    className={`console-tab ${activeConsoleTab === "results" ? "active" : ""}`}
-                    onClick={() => setActiveConsoleTab("results")}
-                  >
-                    Test Cases Output
-                  </button>
-                  <button
-                    type="button"
-                    className={`console-tab ${activeConsoleTab === "terminal" ? "active" : ""}`}
-                    onClick={() => setActiveConsoleTab("terminal")}
-                  >
-                    Terminal Logs &amp; Stderr
-                  </button>
+              {/* Bottom Testbench & Console Panel */}
+              <div className="console-testbench-panel">
+                {/* Console Navigation Bar */}
+                <div className="console-nav-bar">
+                  <div className="console-tabs-left">
+                    <button
+                      type="button"
+                      className={`console-nav-btn ${activeConsoleTab === "testcases" ? "active" : ""}`}
+                      onClick={() => setActiveConsoleTab("testcases")}
+                    >
+                      🧪 Test Cases
+                    </button>
+                    <button
+                      type="button"
+                      className={`console-nav-btn ${activeConsoleTab === "results" ? "active" : ""}`}
+                      onClick={() => setActiveConsoleTab("results")}
+                    >
+                      📊 Test Results
+                      {executionOutput && (
+                        <span className={`result-dot ${executionOutput.allPassed ? "passed" : "failed"}`}></span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className={`console-nav-btn ${activeConsoleTab === "terminal" ? "active" : ""}`}
+                      onClick={() => setActiveConsoleTab("terminal")}
+                    >
+                      💻 Terminal Logs
+                    </button>
+                  </div>
 
                   {executionOutput && (
-                    <span className="execution-time-badge">
-                      ⏱ {executionOutput.executionTimeMs || executionOutput.totalTimeMs || 0} ms
-                    </span>
+                    <div className="runtime-badge">
+                      ⏱️ {executionOutput.executionTimeMs || executionOutput.totalTimeMs || 0} ms
+                    </div>
                   )}
                 </div>
 
-                <div className="console-body">
-                  {submissionSuccess && (
-                    <div className="submission-success-banner">
-                      🎉 <strong>ACCEPTED!</strong> Your solution passed all test cases!
-                    </div>
-                  )}
+                {/* Console Body */}
+                <div className="console-view-body">
+                  {/* Tab 1: Test Cases */}
+                  {activeConsoleTab === "testcases" && (
+                    <div className="testcases-body">
+                      <div className="testcases-selector-row">
+                        {(activeProblem?.testCases || []).map((_, tcIdx) => (
+                          <button
+                            key={tcIdx}
+                            type="button"
+                            className={`tc-pill-btn ${activeTestCaseIndex === tcIdx && !useCustomInput ? "active" : ""}`}
+                            onClick={() => {
+                              setActiveTestCaseIndex(tcIdx);
+                              setUseCustomInput(false);
+                            }}
+                          >
+                            Case {tcIdx + 1}
+                          </button>
+                        ))}
 
-                  {isRunningCode ? (
-                    <div className="console-loading">
-                      <div className="spinner-small"></div>
-                      <span>Compiling across {selectedLang} runtime &bull; Executing test suite...</span>
-                    </div>
-                  ) : executionOutput ? (
-                    activeConsoleTab === "results" ? (
-                      executionOutput.results ? (
-                        <div className="testcases-results-list">
-                          {executionOutput.results.map((tc, tcIdx) => (
-                            <div key={tcIdx} className={`testcase-row ${tc.passed ? "passed" : "failed"}`}>
-                              <div className="tc-status-line">
-                                <span className={`tc-tag ${tc.passed ? "passed" : "failed"}`}>
-                                  {tc.passed ? "✓ Passed" : "✕ Failed"}
-                                </span>
-                                <span className="tc-title">Test Case {tc.testCaseNumber}</span>
-                                <span className="tc-time">{tc.executionTimeMs} ms</span>
-                              </div>
-                              <div className="tc-details">
-                                <div><strong>Input:</strong> <code>{tc.input}</code></div>
-                                <div><strong>Expected:</strong> <code>{tc.expectedOutput}</code></div>
-                                <div><strong>Output:</strong> <code>{tc.actualOutput || "<empty>"}</code></div>
-                                {tc.stderr && <div className="tc-err"><strong>Error:</strong> {tc.stderr}</div>}
-                              </div>
-                            </div>
-                          ))}
+                        <button
+                          type="button"
+                          className={`tc-pill-btn custom ${useCustomInput ? "active" : ""}`}
+                          onClick={() => setUseCustomInput(true)}
+                        >
+                          ✎ Custom Input (stdin)
+                        </button>
+                      </div>
+
+                      {useCustomInput ? (
+                        <div className="custom-input-container">
+                          <label className="tc-label">Custom Input Data (stdin):</label>
+                          <textarea
+                            className="custom-stdin-input"
+                            value={customInput}
+                            onChange={(e) => setCustomInput(e.target.value)}
+                            placeholder="Enter arguments or custom input here..."
+                            rows={3}
+                          />
                         </div>
                       ) : (
-                        <div className="raw-output-wrap">
-                          <pre>{executionOutput.output || executionOutput.stderr || "Process finished with no stdout."}</pre>
+                        <div className="tc-details-view">
+                          <div className="tc-field-group">
+                            <span className="tc-label">Input:</span>
+                            <pre className="tc-box">{activeProblem?.testCases?.[activeTestCaseIndex]?.input || "None"}</pre>
+                          </div>
+                          <div className="tc-field-group">
+                            <span className="tc-label">Expected Output:</span>
+                            <pre className="tc-box">{activeProblem?.testCases?.[activeTestCaseIndex]?.expectedOutput || "None"}</pre>
+                          </div>
                         </div>
-                      )
-                    ) : (
-                      <div className="raw-output-wrap">
-                        {executionOutput.stderr ? (
-                          <pre className="stderr-text">{executionOutput.stderr}</pre>
-                        ) : (
-                          <pre className="stdout-text">{executionOutput.output || "No stderr logged. Clean execution."}</pre>
-                        )}
-                      </div>
-                    )
-                  ) : (
-                    <div className="console-empty-prompt">
-                      Click <strong>"Run Code"</strong> to test your solution against sample test cases in <strong>{selectedLang}</strong>.
+                      )}
+                    </div>
+                  )}
+
+                  {/* Tab 2: Test Results */}
+                  {activeConsoleTab === "results" && (
+                    <div className="results-body">
+                      {isRunningCode || isSubmittingCode ? (
+                        <div className="console-spinner-state">
+                          <div className="spinner-loader"></div>
+                          <p>
+                            {isSubmittingCode 
+                              ? `Evaluating solution across ${selectedLang} runtime suite...`
+                              : `Executing code against test cases in ${selectedLang}...`}
+                          </p>
+                        </div>
+                      ) : executionOutput ? (
+                        <div className="results-content">
+                          {lastSubmissionAccepted && (
+                            <div className="accepted-banner">
+                              <span className="trophy">🎉</span>
+                              <div>
+                                <strong>ACCEPTED! All Test Cases Passed!</strong>
+                                <p>Your algorithmic solution executed cleanly and passed all verification cases.</p>
+                              </div>
+                            </div>
+                          )}
+
+                          {executionOutput.results ? (
+                            <div className="testcase-results-cards">
+                              {executionOutput.results.map((res, rIdx) => (
+                                <div key={rIdx} className={`result-card ${res.passed ? "passed" : "failed"}`}>
+                                  <div className="result-card-head">
+                                    <span className={`status-tag ${res.passed ? "passed" : "failed"}`}>
+                                      {res.passed ? "✓ Passed" : "✕ Failed"}
+                                    </span>
+                                    <span className="test-name">Test Case {res.testCaseNumber}</span>
+                                    <span className="test-time">{res.executionTimeMs} ms</span>
+                                  </div>
+
+                                  <div className="result-details-grid">
+                                    <div className="detail-item">
+                                      <span className="detail-label">Input:</span>
+                                      <pre>{res.input || "<empty>"}</pre>
+                                    </div>
+                                    <div className="detail-item">
+                                      <span className="detail-label">Expected:</span>
+                                      <pre>{res.expectedOutput}</pre>
+                                    </div>
+                                    <div className="detail-item">
+                                      <span className="detail-label">Your Output:</span>
+                                      <pre>{res.actualOutput || "<no output>"}</pre>
+                                    </div>
+                                    {res.stderr && (
+                                      <div className="detail-item full-width error">
+                                        <span className="detail-label">Error Output:</span>
+                                        <pre>{res.stderr}</pre>
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="single-run-output">
+                              <span className="output-label">Process Output:</span>
+                              <pre>{executionOutput.output || executionOutput.stderr || "Process finished with no stdout output."}</pre>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="empty-console-state">
+                          <p>Click <strong>"Run Code"</strong> to test your solution or <strong>"Submit Solution"</strong> to verify all cases.</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Tab 3: Terminal Logs */}
+                  {activeConsoleTab === "terminal" && (
+                    <div className="terminal-body">
+                      {executionOutput ? (
+                        <pre className="terminal-pre">
+                          {executionOutput.stderr ? (
+                            <span className="stderr-block">{executionOutput.stderr}</span>
+                          ) : (
+                            <span className="stdout-block">{executionOutput.output || "Execution completed with 0 exit code. Clean run."}</span>
+                          )}
+                        </pre>
+                      ) : (
+                        <div className="empty-terminal-prompt">
+                          <code>$ Ready. Press "Run Code" to compile and execute in {selectedLang}.</code>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
+
+                {/* Bottom Action Controls Bar */}
+                <div className="compiler-bottom-bar">
+                  <div className="shortcut-hint">
+                    <code>Ctrl + Enter</code> to Run
+                  </div>
+
+                  <div className="action-buttons-group">
+                    <button
+                      type="button"
+                      className="run-btn"
+                      onClick={() => handleRunCode(false)}
+                      disabled={isRunningCode || isSubmittingCode}
+                    >
+                      {isRunningCode ? (
+                        <>
+                          <span className="btn-spinner-icon"></span>
+                          Running...
+                        </>
+                      ) : (
+                        <>
+                          <span>▶</span> Run Code
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="submit-btn"
+                      onClick={() => handleRunCode(true)}
+                      disabled={isRunningCode || isSubmittingCode}
+                    >
+                      {isSubmittingCode ? (
+                        <>
+                          <span className="btn-spinner-icon"></span>
+                          Submitting...
+                        </>
+                      ) : (
+                        <>
+                          <span>✓</span> Submit Solution
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
               </div>
-            </div>
+            </section>
           </div>
         </div>
       )}

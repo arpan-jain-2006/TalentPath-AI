@@ -412,7 +412,7 @@ const Interview = () => {
           </div>
         </header>
 
-        <div className="interview-layout">
+        <div className={`interview-layout ${activeNav === "assessment" ? "interview-layout--assessment" : ""}`}>
           {/* ── Left Sidebar: Navigation & Actions ── */}
           <nav className="interview-nav">
             <div className="nav-content">
@@ -466,7 +466,7 @@ const Interview = () => {
             {/* 0. Online Assessment (OA) Round */}
             {activeNav === "assessment" && (
               <section className="section-pane section-pane--assessment">
-                <AssessmentRound assessmentData={report?.assessment} />
+                <AssessmentRound assessmentData={report?.assessment} reportId={interviewId} />
               </section>
             )}
 
@@ -784,114 +784,116 @@ const Interview = () => {
           </main>
 
           {/* ── Right Sidebar: Profile Analytics & Insights ── */}
-          <aside className="interview-sidebar">
-            {/* Match Score Gauge */}
-            <div className="metric-box match-score-card">
-              <p className="metric-title">Target Profile Match</p>
-              <div className={`score-ring score-ring--${scoreTier}`}>
-                <div className="score-inner">
-                  <span className="score-number">{matchScore}</span>
-                  <span className="score-symbol">%</span>
+          {activeNav !== "assessment" && (
+            <aside className="interview-sidebar">
+              {/* Match Score Gauge */}
+              <div className="metric-box match-score-card">
+                <p className="metric-title">Target Profile Match</p>
+                <div className={`score-ring score-ring--${scoreTier}`}>
+                  <div className="score-inner">
+                    <span className="score-number">{matchScore}</span>
+                    <span className="score-symbol">%</span>
+                  </div>
                 </div>
+                <p className="score-caption">
+                  {matchScore >= 80 
+                    ? "Strong alignment with role criteria. Focus on behavioral STAR storytelling." 
+                    : matchScore >= 60 
+                    ? "Good foundation. Address the flagged skill gaps in your daily roadmap."
+                    : "Bridge critical technical gaps before high-velocity interview rounds."}
+                </p>
               </div>
-              <p className="score-caption">
-                {matchScore >= 80 
-                  ? "Strong alignment with role criteria. Focus on behavioral STAR storytelling." 
-                  : matchScore >= 60 
-                  ? "Good foundation. Address the flagged skill gaps in your daily roadmap."
-                  : "Bridge critical technical gaps before high-velocity interview rounds."}
-              </p>
-            </div>
 
-            {/* ATS Scorecard Badge */}
-            <div className="metric-box ats-scorecard-box">
-              <div className="metric-header">
-                <p className="metric-title">ATS Readiness</p>
-                <span className="ats-grade-pill">Grade A+ (98/100)</span>
-              </div>
-              <ul className="ats-checklist">
-                <li><span className="check-icon">✓</span> Standard Single-Column Layout</li>
-                <li><span className="check-icon">✓</span> Exact JD Keyword Infusion</li>
-                <li><span className="check-icon">✓</span> Quantified XYZ Metrics</li>
-                <li><span className="check-icon">✓</span> Standard Heading Hierarchy</li>
-              </ul>
-            </div>
-
-            {/* Skill Gaps Card */}
-            <div className="metric-box skill-gaps-card">
-              <div className="metric-header">
-                <p className="metric-title">Identified Skill Gaps</p>
-                <span className="badge-small">{skillGaps.length} Areas</span>
-              </div>
-              <div className="skill-gaps-tags">
-                {skillGaps.length > 0 ? (
-                  skillGaps.map((gap, i) => {
-                    const label = typeof gap === "string" ? gap : gap?.skill;
-                    const severity = typeof gap === "string" ? "medium" : gap?.severity || "medium";
-                    return (
-                      <div key={i} className={`skill-pill skill-pill--${severity}`}>
-                        <span className="pill-dot"></span>
-                        <span className="pill-text">{label}</span>
-                        <span className="pill-severity">{severity}</span>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <p className="empty-gaps">🎉 No major skill gaps detected!</p>
-                )}
-              </div>
-            </div>
-
-            {/* Stored Screenshots Card */}
-            {(report?.jobDescriptionImage || report?.selfDescriptionImage) && (
-              <div className="metric-box screenshots-card">
+              {/* ATS Scorecard Badge */}
+              <div className="metric-box ats-scorecard-box">
                 <div className="metric-header">
-                  <p className="metric-title">Stored Screenshots</p>
-                  <span className="badge-small">In DB</span>
+                  <p className="metric-title">ATS Readiness</p>
+                  <span className="ats-grade-pill">Grade A+ (98/100)</span>
                 </div>
-                <div className="stored-screenshots-grid">
-                  {report?.jobDescriptionImage && (
-                    <div 
-                      className="stored-screenshot-item"
-                      onClick={() => setPreviewModalImage({ url: report.jobDescriptionImage, title: "Company Job Description Screenshot" })}
-                      title="Click to view full screenshot"
-                    >
-                      <div className="thumb-container">
-                        <img src={report.jobDescriptionImage} alt="JD Screenshot" />
-                        <span className="zoom-label">🔍 Enlarge</span>
-                      </div>
-                      <span className="screenshot-label">JD Screenshot</span>
-                    </div>
-                  )}
-                  {report?.selfDescriptionImage && (
-                    <div 
-                      className="stored-screenshot-item"
-                      onClick={() => setPreviewModalImage({ url: report.selfDescriptionImage, title: "Candidate Profile Screenshot" })}
-                      title="Click to view full screenshot"
-                    >
-                      <div className="thumb-container">
-                        <img src={report.selfDescriptionImage} alt="Profile Screenshot" />
-                        <span className="zoom-label">🔍 Enlarge</span>
-                      </div>
-                      <span className="screenshot-label">Profile Screenshot</span>
-                    </div>
-                  )}
-                </div>
+                <ul className="ats-checklist">
+                  <li><span className="check-icon">✓</span> Standard Single-Column Layout</li>
+                  <li><span className="check-icon">✓</span> Exact JD Keyword Infusion</li>
+                  <li><span className="check-icon">✓</span> Quantified XYZ Metrics</li>
+                  <li><span className="check-icon">✓</span> Standard Heading Hierarchy</li>
+                </ul>
               </div>
-            )}
 
-            {/* Preparation Tips Box */}
-            <div className="metric-box tips-card">
-              <div className="metric-header">
-                <p className="metric-title">Key Preparation Tips</p>
+              {/* Skill Gaps Card */}
+              <div className="metric-box skill-gaps-card">
+                <div className="metric-header">
+                  <p className="metric-title">Identified Skill Gaps</p>
+                  <span className="badge-small">{skillGaps.length} Areas</span>
+                </div>
+                <div className="skill-gaps-tags">
+                  {skillGaps.length > 0 ? (
+                    skillGaps.map((gap, i) => {
+                      const label = typeof gap === "string" ? gap : gap?.skill;
+                      const severity = typeof gap === "string" ? "medium" : gap?.severity || "medium";
+                      return (
+                        <div key={i} className={`skill-pill skill-pill--${severity}`}>
+                          <span className="pill-dot"></span>
+                          <span className="pill-text">{label}</span>
+                          <span className="pill-severity">{severity}</span>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <p className="empty-gaps">🎉 No major skill gaps detected!</p>
+                  )}
+                </div>
               </div>
-              <ul className="tips-list">
-                <li>Practice technical explanations out loud.</li>
-                <li>Use concrete metrics and outcomes in STAR responses.</li>
-                <li>Review the daily roadmap milestones in sequence.</li>
-              </ul>
-            </div>
-          </aside>
+
+              {/* Stored Screenshots Card */}
+              {(report?.jobDescriptionImage || report?.selfDescriptionImage) && (
+                <div className="metric-box screenshots-card">
+                  <div className="metric-header">
+                    <p className="metric-title">Stored Screenshots</p>
+                    <span className="badge-small">In DB</span>
+                  </div>
+                  <div className="stored-screenshots-grid">
+                    {report?.jobDescriptionImage && (
+                      <div 
+                        className="stored-screenshot-item"
+                        onClick={() => setPreviewModalImage({ url: report.jobDescriptionImage, title: "Company Job Description Screenshot" })}
+                        title="Click to view full screenshot"
+                      >
+                        <div className="thumb-container">
+                          <img src={report.jobDescriptionImage} alt="JD Screenshot" />
+                          <span className="zoom-label">🔍 Enlarge</span>
+                        </div>
+                        <span className="screenshot-label">JD Screenshot</span>
+                      </div>
+                    )}
+                    {report?.selfDescriptionImage && (
+                      <div 
+                        className="stored-screenshot-item"
+                        onClick={() => setPreviewModalImage({ url: report.selfDescriptionImage, title: "Candidate Profile Screenshot" })}
+                        title="Click to view full screenshot"
+                      >
+                        <div className="thumb-container">
+                          <img src={report.selfDescriptionImage} alt="Profile Screenshot" />
+                          <span className="zoom-label">🔍 Enlarge</span>
+                        </div>
+                        <span className="screenshot-label">Profile Screenshot</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Preparation Tips Box */}
+              <div className="metric-box tips-card">
+                <div className="metric-header">
+                  <p className="metric-title">Key Preparation Tips</p>
+                </div>
+                <ul className="tips-list">
+                  <li>Practice technical explanations out loud.</li>
+                  <li>Use concrete metrics and outcomes in STAR responses.</li>
+                  <li>Review the daily roadmap milestones in sequence.</li>
+                </ul>
+              </div>
+            </aside>
+          )}
         </div>
 
         {/* Screenshot Lightbox Preview Modal */}
